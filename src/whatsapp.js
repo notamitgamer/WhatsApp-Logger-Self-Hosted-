@@ -315,8 +315,8 @@ async function startWhatsApp() {
     const isLid = j => typeof j === 'string' && j.endsWith('@lid');
 
     sock.ev.on('contacts.upsert', async (contacts) => {
+        contactsSeen += contacts.length;   // counted up front: saving them below takes a while
         for (const contact of contacts) {
-            contactsSeen++;
             try {
                 const pn = [contact.jid, contact.phoneNumber, contact.id].find(isPn);
                 const lid = [contact.lid, contact.id].find(isLid);
@@ -529,6 +529,8 @@ async function resyncContacts() {
         for (const c of collections) reset[c] = null;
         await sock.authState.keys.set({ 'app-state-sync-version': reset });
         await sock.resyncAppState(collections, false);
+        // Baileys releases the contacts shortly AFTER this call returns; wait before counting them
+        await new Promise(r => setTimeout(r, 3000));
         let version = 0;
         try {
             const st = (await sock.authState.keys.get('app-state-sync-version', ['critical_unblock_low']))['critical_unblock_low'];
