@@ -224,8 +224,32 @@ function changed(existing, data) {
     return Object.keys(data).some(k => JSON.stringify(existing[k]) !== JSON.stringify(data[k]));
 }
 
+// A saved or custom name changed: remember when, so apps fetch the affected messages again on their next
+// sync, and drop their live streams once so that happens right away (they reconnect by themselves).
+let reconnectTimer = null;
+function reconnectSyncClients() {
+    if (reconnectTimer) return;
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        clients.sync.forEach(res => { try { res.end(); } catch (e) {} });
+    }, 5000);
+}
+
+// Sender names (as served) of everyone whose saved name changed after `sinceTs`
+function renamedSince(sinceTs) {
+    const names = new Set();
+    chatsCache.forEach(c => { if (c.nameUpdatedAt > sinceTs) names.add(c.customName || c.savedName); });
+    return names;
+}
+
 function upsertChat(id, data) {
     if (!id) return;
+    const old = chatsCache.get(id);
+    if (['savedName', 'customName'].some(k => data[k] && data[k] !== old?.[k])) {
+        data = { ...data, nameUpdatedAt: Math.floor(Date.now() / 1000) };
+        authorIndexCache.clear();
+        reconnectSyncClients();
+    }
     if (!EXCLUDED_JIDS.has(id) && !changed(chatsCache.get(id), data)) return;   // e.g. contacts re-sent on every connect
     enqueue(`c:${id}`, ['Chats', id], data);   // always saved, like before
     if (EXCLUDED_JIDS.has(id)) return;
@@ -496,6 +520,7 @@ module.exports = {
     warmCache,
     isCacheReady: () => cacheReady,
     upsertChat,
+    renamedSince,
     upsertMessage,
     markMessageDeleted,
     editMessage,
