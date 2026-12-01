@@ -1,6 +1,6 @@
 const express = require('express');
 const { db } = require('../firebase');
-const { chatsCache, messagesCache, isCacheReady, upsertChat, getStats, pub } = require('../cache');
+const { chatsCache, messagesCache, isCacheReady, upsertChat, getStats, pub, renamedSince } = require('../cache');
 const { VERSION } = require('../config');
 const { getIsConnected } = require('../whatsapp');
 const { clients, enforceConnectionCeiling } = require('../sseManager');
@@ -145,11 +145,16 @@ router.get('/api/sync/stream', verifyApiToken, async (req, res) => {
     try {
         const sinceTs = since ? parseInt(since, 10) : 0;
         const initialMessages = [];
+        const renamed = renamedSince(sinceTs);
 
         messagesCache.forEach((msgMap, chatId) => {
+            const isGroup = chatId.endsWith('@g.us');
             for (const msg of msgMap.values()) {
                 if (msg.timestamp > sinceTs || (msg.deletedAt && msg.deletedAt > sinceTs) || (msg.editedAt && msg.editedAt > sinceTs)) {
                     initialMessages.push({ ...pub(msg), chatId });
+                } else if (isGroup && !msg.fromMe && renamed.size) {
+                    const out = pub(msg);
+                    if (renamed.has(out.senderName)) initialMessages.push({ ...out, chatId });   // sender was renamed
                 }
             }
         });
