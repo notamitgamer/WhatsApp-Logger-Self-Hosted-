@@ -64,10 +64,63 @@ function broadcastChat(type, doc) {
     clients.chats.forEach(res => { try { res.write(payload); } catch (e) {} });
 }
 
-// `ms` (message secret, needed to decrypt later edits) stays on the server
+// The name saved in the phone's address book for whoever wrote a message, looked up under every JID
+// spelling (LID / phone number) that author was seen with. Done when messages are served, so it also
+// fixes old messages and costs no Firestore writes.
+function savedNameFor(sa) {
+    for (const u of sa) {
+        for (const suffix of ['@lid', '@s.whatsapp.net']) {
+            const c = chatsCache.get(u + suffix);
+            const name = c && (c.customName || c.savedName);
+            if (name) return name;
+        }
+    }
+    return null;
+}
+
+// Messages saved before author ids existed (before v4.5.2) only have the sender's profile name. Inside one
+// group, a profile name that newer messages tie to exactly ONE saved contact (and to nobody unsaved) can
+// safely be mapped to that contact, so old messages get the saved name too. Built lazily per group and
+// cached for 30s; nothing is written anywhere.
+const authorIndexCache = new Map();   // chatId -> { at, map: profileName -> { names:Set, unsaved:boolean } }
+function authorIndex(chatId) {
+    const hit = authorIndexCache.get(chatId);
+    if (hit && Date.now() - hit.at < 30000) return hit.map;
+    const map = new Map();
+    const msgs = messagesCache.get(chatId);
+    if (msgs) {
+        for (const m of msgs.values()) {
+            if (m.fromMe || !m.senderName || !Array.isArray(m.sa) || !m.sa.length) continue;
+            let e = map.get(m.senderName);
+            if (!e) map.set(m.senderName, e = { names: new Set(), unsaved: false });
+            const n = savedNameFor(m.sa);
+            if (n) e.names.add(n); else e.unsaved = true;
+        }
+    }
+    if (authorIndexCache.size > 500) authorIndexCache.clear();
+    authorIndexCache.set(chatId, { at: Date.now(), map });
+    return map;
+}
+
+// `ms` (message secret, needed to decrypt later edits) and `sa` (author ids) stay on the server.
+// The sender label prefers the saved contact name over the sender's own WhatsApp profile name.
 function pub(m) {
-    if (!m || (m.ms === undefined && m.sa === undefined)) return m;
+    if (!m) return m;
+    const hasInternal = m.ms !== undefined || m.sa !== undefined;
+    const oldGroupMsg = !m.fromMe && !hasInternal && m.senderName && m.senderName !== 'Me' && m.senderName !== 'Unknown'
+        && typeof m.senderId === 'string' && m.senderId.endsWith('@g.us');
+    if (!hasInternal && !oldGroupMsg) return m;
     const { ms, sa, ...rest } = m;
+    if (!rest.fromMe) {
+        let name = null;
+        if (Array.isArray(sa) && sa.length) {
+            name = savedNameFor(sa);
+        } else if (oldGroupMsg) {
+            const e = authorIndex(rest.senderId).get(rest.senderName);
+            if (e && !e.unsaved && e.names.size === 1) name = [...e.names][0];
+        }
+        if (name) rest.senderName = name;
+    }
     return rest;
 }
 

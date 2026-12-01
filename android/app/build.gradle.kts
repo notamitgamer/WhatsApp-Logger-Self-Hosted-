@@ -14,8 +14,8 @@ android {
         applicationId = "io.github.notamitgamer.walogger"
         minSdk = 24
         targetSdk = 34
-        versionCode = 457
-        versionName = "4.5.7.rc2"
+        versionCode = 458
+        versionName = "4.5.8"
         vectorDrawables.useSupportLibrary = true
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

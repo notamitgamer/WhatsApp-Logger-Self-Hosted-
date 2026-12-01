@@ -1,14 +1,29 @@
 const express = require('express');
 const QRCode = require('qrcode');
 const { checkAuth } = require('../auth');
-const { getIsConnected, getQrCodeData, relog, requestPairing } = require('../whatsapp');
+const { getIsConnected, getQrCodeData, relog, requestPairing, resyncContacts } = require('../whatsapp');
 const { db } = require('./../firebase');
 const { getStats } = require('../cache');
-const { connectedPage, legacyDonePage, qrPage, qrErrorPage, initializingPage, healthPage } = require('../views/pages');
+const { connectedPage, legacyDonePage, resyncDonePage, qrPage, qrErrorPage, initializingPage, healthPage } = require('../views/pages');
 
 const router = express.Router();
 
 router.use(checkAuth);
+
+// Show the "delete old whatsapp_auth" box only while that old collection still has documents.
+// One tiny read, cached: "gone" is remembered for good, "still there" for 10 minutes.
+let legacyCache = { value: null, at: 0 };
+async function hasLegacyAuth() {
+    if (legacyCache.value === false) return false;
+    if (legacyCache.value === true && Date.now() - legacyCache.at < 10 * 60 * 1000) return true;
+    try {
+        const snap = await db.collection('whatsapp_auth').limit(1).get();
+        legacyCache = { value: !snap.empty, at: Date.now() };
+        return !snap.empty;
+    } catch (e) {
+        return false;   // quota or network trouble: hide the box instead of guessing
+    }
+}
 
 router.get('/health', (req, res) => {
     res.send(healthPage({ stats: getStats(), connected: getIsConnected() }));
@@ -35,6 +50,17 @@ router.post('/relog', async (req, res) => {
     } catch (e) {
         console.error('System: Relog failed:', e.message);
         res.status(500).send('Relog failed: ' + e.message);
+    }
+});
+
+// Re-fetch every saved contact name from the phone (no relink). POST only.
+router.post('/resync-contacts', async (req, res) => {
+    try {
+        const r = await resyncContacts();
+        res.send(resyncDonePage(r));
+    } catch (e) {
+        console.error('System: Contact resync failed:', e.message);
+        res.status(500).send(resyncDonePage(null, e.message));
     }
 });
 
@@ -65,6 +91,7 @@ router.post('/cleanup-legacy', async (req, res) => {
             }
         }
         console.log(`System: Deleted legacy whatsapp_auth collection (${n} docs).`);
+        legacyCache = { value: false, at: Date.now() };
         res.send(legacyDonePage(n));
     } catch (e) {
         console.error('System: Legacy cleanup failed:', e.message);
@@ -74,7 +101,7 @@ router.post('/cleanup-legacy', async (req, res) => {
 
 router.get('/', async (req, res) => {
     if (getIsConnected()) {
-        return res.send(connectedPage());
+        return res.send(connectedPage({ showLegacy: await hasLegacyAuth() }));
     }
 
     const qrCodeData = getQrCodeData();
