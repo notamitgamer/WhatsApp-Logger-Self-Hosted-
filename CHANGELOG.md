@@ -3,6 +3,30 @@
 All notable changes to this project are listed here, newest first.
 Upgrading? Read the **Upgrade notes** under each version.
 
+## v4.5.8
+
+Urgent fix: WhatsApp started rejecting the client version older backends send (around 1 December 2026), so they can no longer connect (status `405`).
+
+### Fixed
+- **Endless `405` reconnect loop.** The backend now asks WhatsApp Web for the current client version and only falls back to the number stored in the Baileys repository if that fails.
+- **New messages not arriving after downtime.** Baileys requests only one batch of queued messages. The backend now keeps requesting batches until WhatsApp says the queue is finished.
+- **Message saving errors were silently ignored.** They now show on the Logs page.
+
+### Added
+- **Saved contact names** from your phone's address book, including on group messages.
+- **Sync contact names** button on the status page.
+- Logs page: the WhatsApp version in use, message event counts (no content), offline queue progress and Baileys warnings.
+
+### Changed
+- Baileys upgraded to `7.0.0-rc14` (a release candidate), needed for saved contact names. Node.js 20 or newer is required.
+- The server no longer marks you as online each time it connects.
+- The **Delete old whatsapp_auth data** box only shows while that old data exists.
+
+### Upgrade notes
+1. Redeploy the backend. If your host caches dependencies, clear the build cache.
+2. You should not need to link again. If the backend cannot connect or read messages after the upgrade, use **Relink device** on the status page.
+3. If names are missing, click **Sync contact names**.
+
 ## v4.5.7
 
 Hotfix for WhatsApp device linking (both QR code and phone number).

@@ -13,6 +13,7 @@
 
 ## Features
 
+* **Saved Contact Names**: Chats and group messages use the names from your phone's address book.
 * **Anti-Delete**: Logs messages instantly. Messages deleted for everyone stay in the log, marked as deleted.
 * **Edit History**: Keeps the original message and every edit, in order.
 * **Privacy First**: You host the backend and database. No third-party servers access your data.
@@ -26,7 +27,7 @@
 * **Offline Ready**: Uses IndexedDB caching so you can read your logs even without an internet connection.
 
 > [!NOTE]
-> **Upgrading from an older version?** Check the [CHANGELOG](CHANGELOG.md) first. v4.3.0 moves your Render URL to `js/config.js`.
+> **Upgrading from an older version?** Check the [CHANGELOG](CHANGELOG.md) first. Backends older than v4.5.8 can no longer connect to WhatsApp. v4.3.0 moves your Render URL to `js/config.js`.
 
 ---
 
@@ -249,6 +250,9 @@ Render's free tier spins down after inactivity. To keep your logger running 24/7
 
 ## Troubleshooting
 
+* **`Connection closed (Status: 405)` again and again**: WhatsApp rejected the client version. Update to v4.5.8 or newer. If the logs show `Live version lookup failed`, your server could not reach `web.whatsapp.com`.
+* **Connected, but new messages do not appear**: Check the Logs page for `Offline queue`. After downtime it can take a while to finish.
+* **Names missing**: Click **Sync contact names** on the status page.
 * **"No chats found"**: Send a message to the linked WhatsApp account to trigger the first log.
 * **"Incorrect Credentials"**: Ensure your Render backend is running and you are using the exact Username/Password defined in Render Environment Variables.
 * **Proof/Phone Numbers**: If a chat shows a long ID (e.g., `1155...@lid`), wait a few minutes. The backend automatically syncs contacts and updates the record with the real phone number.

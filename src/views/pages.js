@@ -1,6 +1,5 @@
 const { VERSION } = require('../config');
 
-
 // --- SHARED LAYOUT ---
 // One small design system so every page (login, status, logs) shares the
 // same responsive behavior instead of hand-rolled inline styles per page.
@@ -499,20 +498,33 @@ function statusBody({ badgeHtml, innerContent }) {
     `;
 }
 
-function connectedPage() {
+function connectedPage(opts = {}) {
     const badgeHtml = `<span class="status-badge status-connected"><span class="dot"></span>Connected</span>`;
     const innerContent = `
         <p style="margin: 14px 0 0; color: var(--muted); font-size: 14px;">
             Linked to WhatsApp and syncing to Firestore in real time.
         </p>
+        ${resyncBox}
         ${relogForm}
-        ${legacyCleanupBox}
+        ${opts.showLegacy ? legacyCleanupBox : ''}
     `;
     return layout({
         title: 'Status · WhatsApp Logger',
         content: statusBody({ badgeHtml, innerContent })
     });
 }
+
+const resyncBox = `
+    <div style="margin-top:18px;">
+        <form method="POST" action="/resync-contacts"
+              onsubmit="var b=this.querySelector('button'); b.disabled=true; b.textContent='Syncing names…';">
+            <button type="submit" class="btn-secondary btn-small">Sync contact names</button>
+        </form>
+        <p style="margin:8px 0 0; color:var(--muted); font-size:12.5px; line-height:1.5;">
+            Pulls the names saved in your phone's address book again. No relink needed. May take a few seconds.
+        </p>
+    </div>
+`;
 
 const relogForm = `
     <form method="POST" action="/relog" style="margin-top: 18px;"
@@ -548,6 +560,33 @@ function legacyDonePage(n, err) {
             : 'Deleted ' + n + ' old documents from <code>whatsapp_auth</code>.'
     }</p><p style="margin-top:14px;"><a href="/">Back to status</a></p>`;
     return layout({ title: 'Cleanup · WhatsApp Logger', content: statusBody({ badgeHtml, innerContent }) });
+}
+
+function resyncDonePage(r, err) {
+    let tone = 'ok';
+    let text;
+    if (err) {
+        tone = 'bad';
+        text = String(err).replace(/[<>&]/g, '');
+    } else if (r.received > 0) {
+        text = 'Received ' + Number(r.received) + ' contacts from your phone. Names appear in the chat list as they are saved.';
+    } else if (r.version > 0) {
+        tone = 'warn';
+        text = 'The sync completed, but no saved contacts came through. Check the Logs page for sync details.';
+    } else {
+        tone = 'bad';
+        text = 'The sync did not complete, so no names came through. '
+            + (r.hasKey
+                ? 'Check the Logs page for a "failed to sync" line.'
+                : 'This session has no contact-data key from the phone, so the names cannot be decrypted. ')
+            + ' Relinking the device makes the phone share its keys and send everything again.';
+    }
+    const badgeHtml = tone === 'ok'
+        ? `<span class="status-badge status-connected"><span class="dot"></span>Names synced</span>`
+        : `<span class="status-badge status-init"><span class="dot"></span>${tone === 'warn' ? 'Nothing received' : 'Sync failed'}</span>`;
+    const innerContent = `<p style="margin:14px 0 0; color:var(--muted); font-size:14px; line-height:1.55;">${text}</p>`
+        + `<p style="margin-top:14px;"><a href="/">Back to status</a></p>`;
+    return layout({ title: 'Contact names · WhatsApp Logger', content: statusBody({ badgeHtml, innerContent }) });
 }
 
 function qrPage(qrImage) {
@@ -754,6 +793,7 @@ module.exports = {
     connectedPage,
     qrPage,
     legacyDonePage,
+    resyncDonePage,
     qrErrorPage,
     initializingPage
 };

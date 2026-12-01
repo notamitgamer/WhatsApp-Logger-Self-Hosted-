@@ -2,6 +2,17 @@
 
 Newest first. The backend changelog lives in the main repository.
 
+## v4.5.8
+
+Release to match backend v4.5.8, which fixes the `405` connection failure. **Update your backend**: updating only the app does not fix it.
+
+### Changed
+- The package name is now `io.github.notamitgamer.walogger`.
+- With backend v4.5.8, chats and group messages show the names saved in your phone's address book.
+
+### Upgrade notes
+This installs as a **separate app** from builds with the old package name. Set up the new one, sign in, then uninstall the old one.
+
 ## v4.5.7
 
 Hotfix for WhatsApp device linking (both QR code and phone number).
